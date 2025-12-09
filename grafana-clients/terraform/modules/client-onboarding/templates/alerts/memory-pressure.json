@@ -1,0 +1,7 @@
+{
+  "name": "Memory Pressure",
+  "description": "Alert when Memory usage is above 85% for 5 minutes",
+  "expr": "node_memory_usage > 85",
+  "severity": "warning"
+}
+

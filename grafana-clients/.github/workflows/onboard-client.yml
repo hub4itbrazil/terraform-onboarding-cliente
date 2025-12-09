@@ -1,0 +1,97 @@
+name: Onboard New Client
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_name:
+        description: 'Nome Completo do Cliente'
+        required: true
+      client_slug:
+        description: 'Slug do Cliente (ex: cliente-a)'
+        required: true
+      alert_email:
+        description: 'Email para Alertas'
+        required: true
+      datasource_prometheus_url:
+        description: 'URL do Prometheus'
+        required: true
+      datasource_loki_url:
+        description: 'URL do Loki (Opcional)'
+        required: false
+      alert_slack_webhook:
+        description: 'Webhook Slack (Opcional)'
+        required: false
+      enable_advanced_dashboards:
+        description: 'Habilitar Dashboards Avançados'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  onboard:
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_grafana_url: ${{ secrets.GRAFANA_CLOUD_URL }}
+      TF_VAR_grafana_token: ${{ secrets.GRAFANA_SERVICE_ACCOUNT_TOKEN }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.0"
+
+      - name: Generate Terraform Configuration
+        run: |
+          CLIENT_SLUG="${{ github.event.inputs.client_slug }}"
+          CLIENT_FILE="terraform/client-${CLIENT_SLUG}.tf"
+          
+          if [ -f "$CLIENT_FILE" ]; then
+            echo "Error: Client configuration already exists."
+            exit 1
+          fi
+
+          cat <<EOF > $CLIENT_FILE
+          module "client_${CLIENT_SLUG}" {
+            source = "./modules/client-onboarding"
+
+            client_name                = "${{ github.event.inputs.client_name }}"
+            client_slug                = "${CLIENT_SLUG}"
+            alert_email                = "${{ github.event.inputs.alert_email }}"
+            datasource_prometheus_url  = "${{ github.event.inputs.datasource_prometheus_url }}"
+            datasource_loki_url        = "${{ github.event.inputs.datasource_loki_url }}"
+            alert_slack_webhook        = "${{ github.event.inputs.alert_slack_webhook }}"
+            enable_advanced_dashboards = ${{ github.event.inputs.enable_advanced_dashboards }}
+          }
+          EOF
+          
+          echo "Created $CLIENT_FILE"
+
+      - name: Commit and Push
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+          git add terraform/client-${{ github.event.inputs.client_slug }}.tf
+          git commit -m "feat: onboard client ${{ github.event.inputs.client_name }}"
+          git push
+
+      - name: Terraform Init
+        working-directory: ./terraform
+        run: terraform init
+
+      - name: Terraform Plan
+        working-directory: ./terraform
+        run: terraform plan -out=tfplan
+
+      - name: Terraform Apply
+        working-directory: ./terraform
+        run: terraform apply -auto-approve tfplan
+

@@ -1,0 +1,7 @@
+{
+  "name": "High Error Rate",
+  "description": "Alert when 5xx errors > 10/s for 5 minutes",
+  "expr": "rate(http_requests_total{status=~'5..'}[5m]) > 10",
+  "severity": "critical"
+}
+

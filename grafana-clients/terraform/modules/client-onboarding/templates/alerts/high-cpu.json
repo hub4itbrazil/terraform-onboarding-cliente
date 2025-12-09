@@ -1,0 +1,7 @@
+{
+  "name": "High CPU",
+  "description": "Alert when CPU usage is above 80% for 5 minutes",
+  "expr": "avg(rate(node_cpu_seconds_total{mode!='idle'}[5m])) * 100 > 80",
+  "severity": "critical"
+}
+
